@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smolvla-rt"
+version = "0.1.0"
+description = "Real-time SmolVLA inference for the SO-101 arm: a CUDA-graph engine, parity checks, and latency-aware chunk execution"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "torch>=2.5",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+# The engine reads lerobot's SmolVLA modules directly, so it is pinned to the minor version it was checked against.
+lerobot = ["lerobot[dataset,smolvla]>=0.6,<0.7"]
+robot = ["lerobot[dataset,smolvla,feetech]>=0.6,<0.7"]
+plots = ["matplotlib>=3.8"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+smolvla-rt = "smolvla_rt.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["smolvla_rt*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
