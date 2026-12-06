@@ -48,12 +48,21 @@ class EngineConfig:
     cuda_graph: bool = True
     compile: bool = False  # torch.compile the forward pass (Inductor) before graph capture
     compile_mode: str = "max-autotune-no-cudagraphs"  # the engine captures its own graph
+    # Real-time chunking: steer each new chunk toward the unexecuted part of the previous one.
+    # "vjp" is lerobot's RTC guidance (a vector-Jacobian product through the expert every step);
+    # "identity" drops the Jacobian (d x1 / d x_t ~ I), which needs no backward pass.
+    guidance: str | None = None
+    max_guidance_weight: float = 10.0
 
     def __post_init__(self):
         if self.attention not in ("sdpa", "eager"):
             raise ValueError(f"attention must be 'sdpa' or 'eager', got {self.attention!r}")
         if self.num_steps is not None and self.num_steps < 1:
             raise ValueError("num_steps must be at least 1")
+        if self.guidance not in (None, "vjp", "identity"):
+            raise ValueError(f"guidance must be None, 'vjp' or 'identity', got {self.guidance!r}")
+        if self.guidance == "vjp" and self.compile:
+            raise ValueError("torch.compile cannot trace the autograd call in vjp guidance; use cuda_graph only")
 
 
 # --------------------------------------------------------------------------------------------
@@ -134,6 +143,25 @@ def resize_with_pad(img: Tensor, height: int, width: int) -> Tensor:
     new_h, new_w = int(cur_h / ratio), int(cur_w / ratio)
     img = F.interpolate(img, size=(new_h, new_w), mode="bilinear", align_corners=False)
     return F.pad(img, (max(0, width - new_w), 0, max(0, height - new_h), 0), value=0.0)
+
+
+def rtc_prefix_weights(delay: int, end: int, total: int) -> Tensor:
+    """lerobot's LINEAR RTC schedule: weight 1 on the ``delay`` actions that will run before the new chunk
+    arrives, a linear ramp down to 0 up to ``end`` (the overlap with the previous chunk), 0 after. (total,)"""
+    delay = max(0, min(delay, end, total))
+    end = min(end, total)
+    ramp = torch.linspace(1, 0, end - delay + 2)[1:-1] if end > delay else torch.zeros(0)
+    return torch.cat([torch.ones(delay), ramp, torch.zeros(total - end)])
+
+
+def rtc_guidance_scale(time: float, max_weight: float) -> float:
+    """lerobot's RTC guidance weight at sampler time ``time`` (1 = noise, 0 = actions)."""
+    tau = 1.0 - time
+    if tau <= 0.0:
+        return max_weight
+    c = (1.0 - tau) / tau
+    inv_r2 = ((1.0 - tau) ** 2 + tau**2) / (1.0 - tau) ** 2 if tau < 1.0 else math.inf
+    return min(c * inv_r2, max_weight) if math.isfinite(c * inv_r2) else max_weight
 
 
 def pixel_shuffle(x: Tensor, scale: int) -> Tensor:
@@ -286,11 +314,16 @@ class SmolVLAEngine:
         self.images_buf = torch.zeros(n_cam, *self.frame_shape, dtype=torch.uint8, device=dev)
         self.state_buf = torch.zeros(1, self.state_dim, dtype=torch.float32, device=dev)
         self.noise_buf = torch.zeros(1, self.chunk, self.max_action_dim, dtype=torch.float32, device=dev)
+        self.prev_buf = torch.zeros_like(self.noise_buf)  # previous chunk, normalized, aligned to this one
+        self.weight_buf = torch.zeros(1, self.chunk, 1, dtype=torch.float32, device=dev)
+        self.guidance_scale = [
+            rtc_guidance_scale(1.0 + step * self.dt, cfg.max_guidance_weight) for step in range(self.num_steps)
+        ]
         self.graph = None
         self.out_buf = None
-        self._fn = self._forward
+        self._fn = self._forward if cfg.guidance is None else self._forward_guided
         if cfg.compile:
-            self._fn = torch.compile(self._forward, mode=cfg.compile_mode, fullgraph=True, dynamic=False)
+            self._fn = torch.compile(self._fn, mode=cfg.compile_mode, fullgraph=True, dynamic=False)
         if cfg.cuda_graph:
             if dev.type != "cuda":
                 raise ValueError("cuda_graph needs a CUDA device")
@@ -383,40 +416,102 @@ class SmolVLAEngine:
         h = self.expert_norm(h)
         return F.linear(h, self.out_w, self.out_b)  # bf16, as under autocast
 
-    def _forward(self, images_u8: Tensor, state: Tensor, noise: Tensor) -> Tensor:
+    def _context(self, images_u8: Tensor, state: Tensor):
         state_norm = (state - self.state_mean) / (self.state_std + self.eps)
         keys, values = self.prefix_kv(self.embed_images(images_u8), state_norm)
         cross = self.cross_kv_proj(keys, values) if self.cfg.hoist_cross_kv else None
+        return keys, values, cross
+
+    def _forward(self, images_u8: Tensor, state: Tensor, noise: Tensor) -> Tensor:
+        keys, values, cross = self._context(images_u8, state)
         x_t = noise
         for step in range(self.num_steps):
             x_t = x_t + self.dt * self.velocity(x_t, step, keys, values, cross)
         actions = x_t[0, :, : self.action_dim]
         return actions * self.action_std + self.action_mean
 
+    def _forward_guided(self, images_u8: Tensor, state: Tensor, noise: Tensor) -> Tensor:
+        """Sampling with RTC guidance toward ``prev_buf`` where ``weight_buf`` is non-zero (lerobot's
+        RTCProcessor.denoise_step, with the Jacobian either backpropagated or taken as the identity)."""
+        with torch.no_grad():
+            keys, values, cross = self._context(images_u8, state)
+        prev, weights = self.prev_buf, self.weight_buf
+        x_t = noise
+        for step in range(self.num_steps):
+            time = 1.0 + step * self.dt
+            if self.cfg.guidance == "vjp":
+                with torch.enable_grad():
+                    x = x_t.detach().requires_grad_(True)
+                    v = self.velocity(x, step, keys, values, cross)
+                    x1 = x - time * v
+                    err = ((prev - x1) * weights).detach()
+                    correction = torch.autograd.grad(x1, x, err)[0]
+                v = v.detach()
+            else:
+                v = self.velocity(x_t, step, keys, values, cross)
+                correction = (prev - (x_t - time * v)) * weights
+            x_t = x_t + self.dt * (v - self.guidance_scale[step] * correction)
+        actions = x_t[0, :, : self.action_dim].detach()
+        return actions * self.action_std + self.action_mean
+
+    def normalize_actions(self, actions: Tensor) -> Tensor:
+        """Raw (T, action_dim) actions back to the model's normalized units (inverse of the output step)."""
+        return (actions.to(self.device, torch.float32) - self.action_mean) / self.action_std
+
     # ---------------------------------------------------------------- graph capture and calls
-    @torch.inference_mode()
+    def _grad_mode(self):
+        # vjp guidance needs autograd, which inference-mode tensors cannot take part in
+        return torch.no_grad() if self.cfg.guidance == "vjp" else torch.inference_mode()
+
     def _capture(self, warmup: int = 3) -> None:
-        self.noise_buf.normal_()
-        side = torch.cuda.Stream()
-        side.wait_stream(torch.cuda.current_stream())
-        with torch.cuda.stream(side):
-            for _ in range(warmup):
-                self._fn(self.images_buf, self.state_buf, self.noise_buf)
-        torch.cuda.current_stream().wait_stream(side)
-        self.graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(self.graph):
-            self.out_buf = self._fn(self.images_buf, self.state_buf, self.noise_buf)
+        with self._grad_mode():
+            self.noise_buf.normal_()
+            side = torch.cuda.Stream()
+            side.wait_stream(torch.cuda.current_stream())
+            with torch.cuda.stream(side):
+                for _ in range(warmup):
+                    self._fn(self.images_buf, self.state_buf, self.noise_buf)
+            torch.cuda.current_stream().wait_stream(side)
+            self.graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(self.graph):
+                self.out_buf = self._fn(self.images_buf, self.state_buf, self.noise_buf)
         torch.cuda.synchronize()
 
-    @torch.inference_mode()
-    def __call__(self, images: Tensor, state: Tensor, noise: Tensor | None = None) -> Tensor:
-        self.images_buf.copy_(images, non_blocking=True)
-        self.state_buf.copy_(state.view(1, -1), non_blocking=True)
-        if noise is None:
-            self.noise_buf.normal_()
-        else:
-            self.noise_buf.copy_(noise.view_as(self.noise_buf), non_blocking=True)
-        if self.graph is not None:
-            self.graph.replay()
-            return self.out_buf
-        return self._fn(self.images_buf, self.state_buf, self.noise_buf)
+    def __call__(
+        self,
+        images: Tensor,
+        state: Tensor,
+        noise: Tensor | None = None,
+        prev: Tensor | None = None,
+        delay: int = 0,
+        end: int | None = None,
+    ) -> Tensor:
+        """``prev`` (optional, guidance engines only): the previous chunk's normalized actions aligned so
+        that ``prev[i]`` is what it would command at this chunk's step ``i``; ``delay`` is how many of
+        those will execute before this chunk is ready, ``end`` how far to keep steering (default: all
+        of ``prev``)."""
+        with self._grad_mode():
+            self.images_buf.copy_(images, non_blocking=True)
+            self.state_buf.copy_(state.view(1, -1), non_blocking=True)
+            if noise is None:
+                self.noise_buf.normal_()
+            else:
+                self.noise_buf.copy_(noise.view_as(self.noise_buf), non_blocking=True)
+            if self.cfg.guidance is not None:
+                self._set_guidance(prev, delay, end)
+            elif prev is not None:
+                raise ValueError("this engine was built without guidance; pass EngineConfig(guidance=...)")
+            if self.graph is not None:
+                self.graph.replay()
+                return self.out_buf
+            return self._fn(self.images_buf, self.state_buf, self.noise_buf)
+
+    def _set_guidance(self, prev: Tensor | None, delay: int, end: int | None) -> None:
+        self.prev_buf.zero_()
+        if prev is None or len(prev) == 0:
+            self.weight_buf.zero_()
+            return
+        n = min(len(prev), self.chunk)
+        self.prev_buf[0, :n, : prev.shape[-1]].copy_(prev[:n], non_blocking=True)
+        w = rtc_prefix_weights(delay, n if end is None else min(end, n), self.chunk)
+        self.weight_buf.copy_(w.view(1, -1, 1), non_blocking=True)
