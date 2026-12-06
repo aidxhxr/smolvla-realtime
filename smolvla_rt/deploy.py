@@ -134,8 +134,10 @@ def dry_run(checkpoint, repo_id, episode, strategies, replan, steps, fps, second
         row = {"strategy": strategy, "replan": None if strategy == "lerobot" else replan, "steps": steps}
         row |= log.summary()
         row["underruns"] = getattr(getattr(loop, "scheduler", None), "underruns", 0)
+        row["tick_gaps_ms"] = [round(x * 1e3, 3) for x in np.diff(log.tick_start)]
+        row["commands"] = log.commands
         rows.append(row)
-        print(json.dumps(row), flush=True)
+        print(json.dumps({k: v for k, v in row.items() if k not in ("tick_gaps_ms", "commands")}), flush=True)
         del loop
         torch.cuda.empty_cache()
     res = {"checkpoint": checkpoint, "episode": episode, "fps": fps, "rows": rows, "env": environment()}
