@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import torch
 
-from smolvla_rt.runtime import Chunk, ChunkScheduler, ControlLoop, ReplayRobot, observation_to_tensors
+from smolvla_rt.runtime import Chunk, ChunkScheduler, ControlLoop, InlineLoop, ReplayRobot, observation_to_tensors
 
 T = 50
 
@@ -83,3 +83,24 @@ def test_observation_conversion_orders_cameras_and_motors():
     images, state = observation_to_tensors(obs, ["up", "side"], ["a.pos", "b.pos"])
     assert images.shape == (2, 3, 4, 5) and images[0].max() == 1 and images[1].max() == 2
     assert state.tolist() == [1.0, 2.0]
+
+
+class EveryNth:
+    def __init__(self, n):
+        self.n, self.calls = n, 0
+
+    def reset(self):
+        self.calls = 0
+
+    def __call__(self, images, state, tick):
+        computed = tick % self.n == 0
+        self.calls += computed
+        return state.clone(), computed
+
+
+def test_inline_loop_logs_a_latency_only_on_ticks_that_compute():
+    frames = [(torch.zeros(1, 3, 4, 4, dtype=torch.uint8), torch.tensor([float(t)])) for t in range(30)]
+    robot = ReplayRobot(frames, ["cam"], ["a.pos"])
+    log = InlineLoop(robot, EveryNth(10), ["cam"], fps=500).run(seconds=0.04)
+    assert log.summary()["ticks"] == 20 and len(log.latencies_s) == 2
+    assert [a["a.pos"] for a in robot.sent] == [float(t) for t in range(20)]

@@ -162,8 +162,12 @@ class ControlLoop:
         self.motor_names = list(robot.action_features)
         self.period = 1.0 / fps
         self.guided = guided
+        self.replan = replan
         self.scheduler = ChunkScheduler(engine.chunk, replan)
         self.recent_latency: deque[float] = deque(maxlen=20)
+
+    def reset(self) -> None:
+        self.scheduler = ChunkScheduler(self.engine.chunk, self.replan)
 
     def expected_delay(self) -> int:
         """Ticks until a chunk requested now is in use: the slow end of recent latencies, rounded up."""
@@ -180,7 +184,8 @@ class ControlLoop:
             self.recent_latency.append(time.perf_counter() - t0)
 
     def run(self, seconds: float, stop: threading.Event | None = None) -> LoopLog:
-        log = LoopLog(self.period)
+        self.reset()
+        self.log = log = LoopLog(self.period)  # kept on self so an interrupted run still leaves its log
         worker = InferenceWorker(self.engine, self.guided)
         worker.start()
         next_t = time.perf_counter()
@@ -222,6 +227,56 @@ class ControlLoop:
         finally:
             worker.stop()
             worker.join(timeout=5)
+        return log
+
+
+class InlineLoop:
+    """Fixed-rate loop that calls the policy on the control thread: a slow call delays its tick.
+
+    ``act(images, state, tick)`` returns ``(command, computed)``, where ``computed`` says whether this
+    tick ran the network (so its time is logged as an inference latency)."""
+
+    def __init__(self, robot, act, camera_names: list[str], fps: float):
+        self.robot = robot
+        self.act = act
+        self.camera_names = camera_names
+        self.motor_names = list(robot.action_features)
+        self.period = 1.0 / fps
+
+    def reset(self) -> None:
+        self.act.reset()
+
+    def warmup(self, n: int = 5) -> None:
+        images, state = observation_to_tensors(self.robot.get_observation(), self.camera_names, self.motor_names)
+        for _ in range(n):
+            self.act.reset()
+            self.act(images, state, 0)
+        self.act.reset()
+
+    def run(self, seconds: float, stop: threading.Event | None = None) -> LoopLog:
+        self.reset()
+        self.log = log = LoopLog(self.period)
+        next_t = time.perf_counter()
+        for tick in range(int(round(seconds / self.period))):
+            if stop is not None and stop.is_set():
+                break
+            start = time.perf_counter()
+            log.tick_start.append(start)
+            images, state = observation_to_tensors(self.robot.get_observation(), self.camera_names, self.motor_names)
+            t0 = time.perf_counter()
+            cmd, computed = self.act(images, state, tick)
+            if computed:
+                log.latencies_s.append(time.perf_counter() - t0)
+            self.robot.send_action({m: float(cmd[i]) for i, m in enumerate(self.motor_names)})
+            log.commands.append(cmd.tolist())
+            log.states.append(state.tolist())
+            log.work_s.append(time.perf_counter() - start)
+            next_t += self.period
+            sleep = next_t - time.perf_counter()
+            if sleep > 0:
+                time.sleep(sleep)
+            else:
+                next_t = time.perf_counter()
         return log
 
 
