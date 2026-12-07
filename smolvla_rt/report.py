@@ -103,6 +103,11 @@ def rtc_table(results: Path) -> str | None:
         ["lerobot RTC vs engine, Jacobian-free", r["lerobot_rtc_vs_engine_identity"]],
         ["lerobot RTC vs engine, VJP", r["lerobot_rtc_vs_engine_vjp"]],
         ["engine Jacobian-free vs engine VJP", r["engine_identity_vs_vjp"]],
+        ["Jacobian-free guided vs unguided", r.get("guidance_shift_identity", "-")],
+        ["VJP guided vs unguided", r.get("guidance_shift_vjp", "-")],
+        ["frozen prefix vs previous chunk, unguided", r.get("frozen_prefix_gap_unguided", "-")],
+        ["frozen prefix vs previous chunk, Jacobian-free", r.get("frozen_prefix_gap_identity", "-")],
+        ["frozen prefix vs previous chunk, VJP", r.get("frozen_prefix_gap_vjp", "-")],
         ["guided engine with no previous chunk vs plain engine (max)", r["guided_engine_without_prev_vs_plain"]],
     ]
     return _table(["comparison (raw joint units, same noise)", "RMS"], rows)
@@ -119,6 +124,7 @@ def replay_table(results: Path) -> str | None:
                 r["delay"],
                 r["replan"],
                 STRATEGY_LABELS.get(r["strategy"], r["strategy"]),
+                {"leftover": "whole overlap", None: "-"}.get(r.get("horizon"), r.get("horizon")),
                 f"{r['switch_step']:.3f}",
                 f"{r['switch_step_max']:.2f}",
                 f"{r['other_step']:.3f}",
@@ -127,7 +133,8 @@ def replay_table(results: Path) -> str | None:
                 f"{100 * r['paused_fraction']:.0f}%",
             ]
         )
-    header = ["delay (ticks)", "replan every", "strategy", "Δ at switch", "max Δ at switch", "Δ elsewhere"]
+    header = ["delay (ticks)", "replan every", "strategy", "guidance horizon", "Δ at switch", "max Δ at switch"]
+    header += ["Δ elsewhere"]
     return _table(header + ["RMS jerk", "tracking RMSE", "time paused"], rows)
 
 

@@ -15,8 +15,8 @@ STRATEGY_COLORS = {"sync": GRAY, "naive": ORANGE, "rtc-id": BLUE, "rtc-vjp": AQU
 STRATEGY_LABELS = {
     "sync": "stop and wait",
     "naive": "async, naive switch",
-    "rtc-id": "async, RTC (Jacobian-free)",
-    "rtc-vjp": "async, RTC (VJP)",
+    "rtc-id": "RTC Jacobian-free",
+    "rtc-vjp": "RTC VJP",
 }
 TICK_MS = 1000 / 30
 
@@ -125,12 +125,12 @@ def steps(results: Path, figs: Path) -> None:
     a1.set_title("Latency")
     eng = [q["quality"][f"engine_{n}"]["mse"] for n in ns]
     ref = [q["quality"][f"lerobot_bf16_{n}"]["mse"] for n in ns]
-    a2.plot(ns, ref, color=GRAY, lw=2, marker="o", ms=6, mec="white", mew=1.5, label="lerobot")
-    a2.plot(ns, eng, color=BLUE, lw=2, marker="o", ms=6, mec="white", mew=1.5, label="engine")
+    a2.plot(ns, eng, color=BLUE, lw=2, marker="o", ms=7, mec="white", mew=1.5, label="engine")
+    a2.plot(ns, ref, color=TEXT2, lw=1.5, ls=(0, (4, 3)), marker="o", ms=5, mfc="white", mec=TEXT2, label="lerobot")
     a2.set_xlabel("denoising steps")
     a2.set_ylabel("held-out chunk MSE (normalized)")
     a2.set_ylim(0, max(eng + ref) * 1.25)
-    a2.set_title("Held-out error, same noise")
+    a2.set_title("Held-out error, same noise (the lines overlap)")
     a2.legend(loc="lower right")
     for a in (a1, a2):
         a.set_xticks(ns)
@@ -139,7 +139,15 @@ def steps(results: Path, figs: Path) -> None:
     plt.close(fig)
 
 
+def _variant_label(strategy: str, horizon) -> str:
+    if horizon is None:
+        return STRATEGY_LABELS[strategy]
+    extent = "whole overlap" if horizon == "leftover" else f"horizon {horizon}"
+    return f"{STRATEGY_LABELS[strategy]}, {extent}"
+
+
 def replay(results: Path, figs: Path) -> None:
+    """Switch smoothness against tracking error, one point per strategy, one panel per delay."""
     import matplotlib.pyplot as plt
 
     data = _load(results / "replay.json")
@@ -147,50 +155,64 @@ def replay(results: Path, figs: Path) -> None:
         return
     summ = data["summary"]
     delays = sorted({r["delay"] for r in summ})
-    replans = sorted({r["replan"] for r in summ})
-    strategies = [s for s in STRATEGY_COLORS if any(r["strategy"] == s for r in summ)]
-    fig, axes = plt.subplots(1, len(delays), figsize=(4.2 * len(delays), 3.3), sharey=True)
+    replan = 10 if any(r["replan"] == 10 for r in summ) else summ[0]["replan"]
+    fig, axes = plt.subplots(1, len(delays), figsize=(5.2 * len(delays), 4.0), sharey=True, sharex=True)
     axes = np.atleast_1d(axes)
-    width = 0.8 / len(strategies)
     for ax, d in zip(axes, delays, strict=True):
-        for k, s in enumerate(strategies):
-            vals = [
-                next(r["switch_step"] for r in summ if (r["delay"], r["replan"], r["strategy"]) == (d, rp, s))
-                for rp in replans
-            ]
-            x = np.arange(len(replans)) + (k - (len(strategies) - 1) / 2) * width
-            ax.bar(
-                x,
-                vals,
-                width=width,
-                color=STRATEGY_COLORS[s],
-                edgecolor="white",
-                linewidth=1.5,
-                label=STRATEGY_LABELS[s],
+        cell = [r for r in summ if r["delay"] == d and r["replan"] == replan]
+        for r in cell:
+            hollow = r.get("horizon") == "leftover"
+            color = STRATEGY_COLORS[r["strategy"]]
+            ax.scatter(
+                r["tracking_rmse"],
+                r["switch_step"],
+                s=70,
+                zorder=3,
+                linewidths=2,
+                facecolor="white" if hollow else color,
+                edgecolor=color,
             )
-        ax.axhline(data["teleop_mean_step"], color=TEXT2, lw=1, ls=(0, (4, 3)))
-        ax.set_xticks(np.arange(len(replans)), [f"every {rp}" for rp in replans])
-        ax.set_xlabel("new chunk requested every n ticks")
-        ax.set_title(f"Chunk arrives {d} tick{'s' if d > 1 else ''} after the request")
-        ax.grid(axis="x", visible=False)
-    axes[0].set_ylabel("mean |Δ command| at a chunk switch\n(normalized joint units)")
-    axes[0].text(
-        len(replans) - 0.55,
-        data["teleop_mean_step"],
-        "teleoperator's\nmean step",
-        color=TEXT2,
-        fontsize=8,
-        va="bottom",
-        ha="right",
+            ax.annotate(
+                _variant_label(r["strategy"], r.get("horizon")),
+                (r["tracking_rmse"], r["switch_step"]),
+                textcoords="offset points",
+                xytext=(7, 4),
+                fontsize=7.5,
+                color=TEXT,
+            )
+        ax.axhline(data["teleop_mean_step"], color=TEXT2, lw=1, ls=(0, (4, 3)), zorder=1)
+        ax.text(
+            0.01,
+            data["teleop_mean_step"],
+            " teleoperator's mean step",
+            transform=ax.get_yaxis_transform(),
+            ha="left",
+            va="bottom",
+            fontsize=7.5,
+            color=TEXT2,
+        )
+        ax.set_title(f"Chunk ready {d} tick{'s' if d > 1 else ''} ({1000 * d / 30:.0f} ms) after the request")
+        ax.set_xlabel("tracking RMSE vs teleoperator (lower is closer)")
+    shown_rows = [r for r in summ if r["replan"] == replan]
+    axes[0].set_xlim(0, 1.3 * max(r["tracking_rmse"] for r in shown_rows))
+    axes[0].set_ylim(0, 1.15 * max(r["switch_step"] for r in shown_rows))
+    axes[0].set_ylabel("mean |Δ command| at chunk switches\n(normalized joint units, lower is smoother)")
+    fig.suptitle(
+        f"Open-loop replay of 5 held-out episodes, new chunk every {replan} ticks: smoothness vs tracking",
+        x=0.01,
+        ha="left",
+        fontsize=11,
+        color=TEXT,
+        fontweight="bold",
     )
-    axes[-1].legend(loc="upper left", fontsize=8.5)
-    fig.tight_layout()
-    fig.savefig(figs / "replay_switch.png")
+    fig.tight_layout(w_pad=2)
+    fig.savefig(figs / "replay_tradeoff.png")
     plt.close(fig)
 
     traces = data.get("traces") or {}
-    key_d, key_s = max(delays), 10 if 10 in replans else replans[0]
-    shown = [s for s in ["naive", "rtc-id", "rtc-vjp"] if f"{s}|d{key_d}|s{key_s}" in traces]
+    key_d = max(delays)
+    shown = [("naive", None), ("rtc-id", "10"), ("rtc-vjp", "10")]
+    shown = [(st, h) for st, h in shown if f"{st}|d{key_d}|s{replan}|h{h}" in traces]
     if not shown or traces.get("teleop") is None:
         return
     teleop = np.array(traces["teleop"])
@@ -199,17 +221,17 @@ def replay(results: Path, figs: Path) -> None:
     lo, hi = int(len(t) * 0.25), int(len(t) * 0.6)
     fig, ax = plt.subplots(figsize=(8.2, 3.2))
     ax.plot(t[lo:hi], teleop[lo:hi, joint], color=TEXT, lw=1.5, label="teleoperator")
-    for s in shown:
-        c = np.array(traces[f"{s}|d{key_d}|s{key_s}"], dtype=float)
-        ax.plot(t[lo:hi], c[lo:hi, joint], color=STRATEGY_COLORS[s], lw=2, label=STRATEGY_LABELS[s])
-    for sw in range(0, len(t), key_s):
+    for st, h in shown:
+        c = np.array(traces[f"{st}|d{key_d}|s{replan}|h{h}"], dtype=float)
+        ax.plot(t[lo:hi], c[lo:hi, joint], color=STRATEGY_COLORS[st], lw=2, label=_variant_label(st, h))
+    for sw in range(0, len(t), replan):
         if lo <= sw + key_d < hi:
             ax.axvline(t[sw + key_d], color=GRID, lw=1, zorder=0)
     ax.set_xlabel("time in held-out episode (s)")
     ax.set_ylabel("commanded position (joint units)")
-    ax.set_title(f"One joint, chunks arriving {key_d} ticks late, requested every {key_s} (grey lines: switches)")
+    ax.set_title(f"One joint, chunks ready {key_d} ticks after the request, new chunk every {replan} (grey: switches)")
     ax.grid(axis="x", visible=False)
-    ax.legend(fontsize=8.5, ncol=2, loc="best")
+    ax.legend(fontsize=8, ncol=2, loc="best")
     fig.savefig(figs / "replay_trace.png")
     plt.close(fig)
 
