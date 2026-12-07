@@ -1,0 +1,707 @@
+{
+  "checkpoint": "so-101/outputs/main/final",
+  "repo_id": "lerobot/svla_so101_pickplace",
+  "frame": {
+    "episode": 14,
+    "index_in_episode": 100,
+    "task": "pink lego brick into the transparent box"
+  },
+  "chunk_size": 50,
+  "checkpoint_num_steps": 10,
+  "iters": 500,
+  "warmup": 30,
+  "env": {
+    "python": "3.12.13",
+    "torch": "2.11.0+cu130",
+    "cuda": "13.0",
+    "gpu": "NVIDIA GeForce RTX 5090",
+    "capability": "12.0",
+    "driver": "595.58.03",
+    "lerobot": "0.6.1",
+    "transformers": "5.5.4"
+  },
+  "rows": [
+    {
+      "name": "lerobot 0.6.1, bf16 autocast",
+      "config": null,
+      "build_s": 0.0,
+      "n": 500,
+      "p50_ms": 110.63,
+      "p90_ms": 111.227,
+      "p99_ms": 112.635,
+      "max_ms": 115.564,
+      "mean_ms": 110.685,
+      "gpu_before": {
+        "util_pct": "0",
+        "mem_used_mib": "2957",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2752",
+        "temp_c": "35",
+        "power_w": "64.12",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "1676"
+          }
+        ]
+      },
+      "gpu_after": {
+        "util_pct": "36",
+        "mem_used_mib": "3193",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2970",
+        "temp_c": "38",
+        "power_w": "135.73",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "1912"
+          }
+        ]
+      }
+    },
+    {
+      "name": "lerobot 0.6.1, bf16 autocast, compile_model=True",
+      "config": null,
+      "build_s": 202.1,
+      "n": 500,
+      "p50_ms": 18.124,
+      "p90_ms": 18.189,
+      "p99_ms": 18.571,
+      "max_ms": 18.789,
+      "mean_ms": 18.144,
+      "gpu_before": {
+        "util_pct": "15",
+        "mem_used_mib": "3613",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2610",
+        "temp_c": "35",
+        "power_w": "116.74",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2332"
+          }
+        ]
+      },
+      "gpu_after": {
+        "util_pct": "86",
+        "mem_used_mib": "3429",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2962",
+        "temp_c": "43",
+        "power_w": "270.65",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2148"
+          }
+        ]
+      }
+    },
+    {
+      "name": "engine, eager attention",
+      "config": {
+        "num_steps": null,
+        "attention": "eager",
+        "hoist_cross_kv": true,
+        "cuda_graph": false,
+        "compile": false,
+        "compile_mode": "max-autotune-no-cudagraphs"
+      },
+      "build_s": 0.2,
+      "n": 500,
+      "p50_ms": 64.082,
+      "p90_ms": 64.409,
+      "p99_ms": 66.108,
+      "max_ms": 70.039,
+      "mean_ms": 64.132,
+      "gpu_before": {
+        "util_pct": "0",
+        "mem_used_mib": "3471",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2587",
+        "temp_c": "34",
+        "power_w": "73.25",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2190"
+          }
+        ]
+      },
+      "gpu_after": {
+        "util_pct": "42",
+        "mem_used_mib": "3471",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2970",
+        "temp_c": "38",
+        "power_w": "158.95",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2190"
+          }
+        ]
+      }
+    },
+    {
+      "name": "+ SDPA attention",
+      "config": {
+        "num_steps": null,
+        "attention": "sdpa",
+        "hoist_cross_kv": true,
+        "cuda_graph": false,
+        "compile": false,
+        "compile_mode": "max-autotune-no-cudagraphs"
+      },
+      "build_s": 0.1,
+      "n": 500,
+      "p50_ms": 62.415,
+      "p90_ms": 62.809,
+      "p99_ms": 64.38,
+      "max_ms": 68.863,
+      "mean_ms": 62.49,
+      "gpu_before": {
+        "util_pct": "0",
+        "mem_used_mib": "3473",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2977",
+        "temp_c": "36",
+        "power_w": "90.26",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2192"
+          }
+        ]
+      },
+      "gpu_after": {
+        "util_pct": "45",
+        "mem_used_mib": "3473",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2970",
+        "temp_c": "39",
+        "power_w": "161.65",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2192"
+          }
+        ]
+      }
+    },
+    {
+      "name": "+ CUDA graph",
+      "config": {
+        "num_steps": null,
+        "attention": "sdpa",
+        "hoist_cross_kv": true,
+        "cuda_graph": true,
+        "compile": false,
+        "compile_mode": "max-autotune-no-cudagraphs"
+      },
+      "build_s": 0.3,
+      "n": 500,
+      "p50_ms": 21.78,
+      "p90_ms": 21.83,
+      "p99_ms": 21.848,
+      "max_ms": 21.861,
+      "mean_ms": 21.789,
+      "gpu_before": {
+        "util_pct": "44",
+        "mem_used_mib": "3539",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2865",
+        "temp_c": "38",
+        "power_w": "101.83",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2258"
+          }
+        ]
+      },
+      "gpu_after": {
+        "util_pct": "100",
+        "mem_used_mib": "3539",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2947",
+        "temp_c": "43",
+        "power_w": "270.15",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2258"
+          }
+        ]
+      }
+    },
+    {
+      "name": "+ torch.compile",
+      "config": {
+        "num_steps": null,
+        "attention": "sdpa",
+        "hoist_cross_kv": true,
+        "cuda_graph": true,
+        "compile": true,
+        "compile_mode": "max-autotune-no-cudagraphs"
+      },
+      "build_s": 14.0,
+      "n": 500,
+      "p50_ms": 11.507,
+      "p90_ms": 11.524,
+      "p99_ms": 11.533,
+      "max_ms": 12.015,
+      "mean_ms": 11.509,
+      "gpu_before": {
+        "util_pct": "37",
+        "mem_used_mib": "3549",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2977",
+        "temp_c": "39",
+        "power_w": "183.85",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2268"
+          }
+        ]
+      },
+      "gpu_after": {
+        "util_pct": "100",
+        "mem_used_mib": "3549",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2947",
+        "temp_c": "46",
+        "power_w": "344.36",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2268"
+          }
+        ]
+      }
+    },
+    {
+      "name": "full engine, cross-attention K/V recomputed every step",
+      "config": {
+        "num_steps": null,
+        "attention": "sdpa",
+        "hoist_cross_kv": false,
+        "cuda_graph": true,
+        "compile": true,
+        "compile_mode": "max-autotune-no-cudagraphs"
+      },
+      "build_s": 113.5,
+      "n": 500,
+      "p50_ms": 11.979,
+      "p90_ms": 12.001,
+      "p99_ms": 12.014,
+      "max_ms": 12.204,
+      "mean_ms": 11.975,
+      "gpu_before": {
+        "util_pct": "25",
+        "mem_used_mib": "3575",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2962",
+        "temp_c": "44",
+        "power_w": "197.50",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2294"
+          }
+        ]
+      },
+      "gpu_after": {
+        "util_pct": "100",
+        "mem_used_mib": "3575",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2947",
+        "temp_c": "45",
+        "power_w": "334.15",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2294"
+          }
+        ]
+      }
+    },
+    {
+      "name": "full engine, CUDA graph without compile, eager attention",
+      "config": {
+        "num_steps": null,
+        "attention": "eager",
+        "hoist_cross_kv": true,
+        "cuda_graph": true,
+        "compile": false,
+        "compile_mode": "max-autotune-no-cudagraphs"
+      },
+      "build_s": 0.3,
+      "n": 500,
+      "p50_ms": 21.379,
+      "p90_ms": 21.432,
+      "p99_ms": 21.451,
+      "max_ms": 21.464,
+      "mean_ms": 21.387,
+      "gpu_before": {
+        "util_pct": "0",
+        "mem_used_mib": "3617",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2557",
+        "temp_c": "34",
+        "power_w": "79.39",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2336"
+          }
+        ]
+      },
+      "gpu_after": {
+        "util_pct": "100",
+        "mem_used_mib": "3617",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2947",
+        "temp_c": "44",
+        "power_w": "273.97",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2336"
+          }
+        ]
+      }
+    },
+    {
+      "name": "full engine, 5 denoising steps",
+      "config": {
+        "num_steps": 5,
+        "attention": "sdpa",
+        "hoist_cross_kv": true,
+        "cuda_graph": true,
+        "compile": true,
+        "compile_mode": "max-autotune-no-cudagraphs"
+      },
+      "build_s": 65.1,
+      "n": 500,
+      "p50_ms": 7.852,
+      "p90_ms": 7.867,
+      "p99_ms": 7.884,
+      "max_ms": 7.895,
+      "mean_ms": 7.855,
+      "gpu_before": {
+        "util_pct": "34",
+        "mem_used_mib": "3699",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2977",
+        "temp_c": "37",
+        "power_w": "155.33",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2418"
+          }
+        ]
+      },
+      "gpu_after": {
+        "util_pct": "100",
+        "mem_used_mib": "3699",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2940",
+        "temp_c": "47",
+        "power_w": "386.96",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2418"
+          }
+        ]
+      }
+    },
+    {
+      "name": "full engine, 3 denoising steps",
+      "config": {
+        "num_steps": 3,
+        "attention": "sdpa",
+        "hoist_cross_kv": true,
+        "cuda_graph": true,
+        "compile": true,
+        "compile_mode": "max-autotune-no-cudagraphs"
+      },
+      "build_s": 44.8,
+      "n": 500,
+      "p50_ms": 6.37,
+      "p90_ms": 6.382,
+      "p99_ms": 6.39,
+      "max_ms": 6.392,
+      "mean_ms": 6.371,
+      "gpu_before": {
+        "util_pct": "30",
+        "mem_used_mib": "3801",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2977",
+        "temp_c": "38",
+        "power_w": "184.73",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2520"
+          }
+        ]
+      },
+      "gpu_after": {
+        "util_pct": "100",
+        "mem_used_mib": "3801",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2940",
+        "temp_c": "48",
+        "power_w": "421.43",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2520"
+          }
+        ]
+      }
+    },
+    {
+      "name": "full engine, 2 denoising steps",
+      "config": {
+        "num_steps": 2,
+        "attention": "sdpa",
+        "hoist_cross_kv": true,
+        "cuda_graph": true,
+        "compile": true,
+        "compile_mode": "max-autotune-no-cudagraphs"
+      },
+      "build_s": 35.0,
+      "n": 500,
+      "p50_ms": 5.608,
+      "p90_ms": 5.622,
+      "p99_ms": 5.629,
+      "max_ms": 5.648,
+      "mean_ms": 5.61,
+      "gpu_before": {
+        "util_pct": "28",
+        "mem_used_mib": "3901",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2977",
+        "temp_c": "38",
+        "power_w": "237.99",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2620"
+          }
+        ]
+      },
+      "gpu_after": {
+        "util_pct": "99",
+        "mem_used_mib": "3901",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2932",
+        "temp_c": "50",
+        "power_w": "445.61",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2620"
+          }
+        ]
+      }
+    },
+    {
+      "name": "full engine, 1 denoising steps",
+      "config": {
+        "num_steps": 1,
+        "attention": "sdpa",
+        "hoist_cross_kv": true,
+        "cuda_graph": true,
+        "compile": true,
+        "compile_mode": "max-autotune-no-cudagraphs"
+      },
+      "build_s": 30.9,
+      "n": 500,
+      "p50_ms": 4.873,
+      "p90_ms": 4.888,
+      "p99_ms": 4.892,
+      "max_ms": 4.903,
+      "mean_ms": 4.874,
+      "gpu_before": {
+        "util_pct": "26",
+        "mem_used_mib": "3925",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2647",
+        "temp_c": "37",
+        "power_w": "130.40",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2644"
+          }
+        ]
+      },
+      "gpu_after": {
+        "util_pct": "99",
+        "mem_used_mib": "3925",
+        "mem_total_mib": "32607",
+        "sm_mhz": "2932",
+        "temp_c": "52",
+        "power_w": "478.36",
+        "processes": [
+          {
+            "pid": "806645",
+            "name": ".venv/bin/python",
+            "mem_mib": "1020"
+          },
+          {
+            "pid": "1597190",
+            "name": ".venv/bin/python",
+            "mem_mib": "2644"
+          }
+        ]
+      }
+    }
+  ]
+}

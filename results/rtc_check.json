@@ -1,0 +1,15 @@
+{
+  "lerobot_rtc_vs_engine_identity": 0.07692,
+  "lerobot_rtc_vs_engine_vjp": 1.80316,
+  "engine_identity_vs_vjp": 1.79503,
+  "guidance_shift_identity": 3.27927,
+  "guidance_shift_vjp": 2.07607,
+  "frozen_prefix_gap_unguided": 3.07677,
+  "frozen_prefix_gap_identity": 0.14894,
+  "frozen_prefix_gap_vjp": 1.69892,
+  "guided_engine_without_prev_vs_plain": 0.074257,
+  "delay": 4,
+  "replan": 10,
+  "frames": 20,
+  "units": "raw joint units, RMS"
+}
