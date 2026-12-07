@@ -44,7 +44,10 @@ def main():
     )
     policy.init_rtc_processor()
 
-    pairs = {"lerobot_rtc_vs_engine_identity": [], "lerobot_rtc_vs_engine_vjp": [], "engine_identity_vs_vjp": []}
+    names = ["lerobot_rtc_vs_engine_identity", "lerobot_rtc_vs_engine_vjp", "engine_identity_vs_vjp"]
+    names += ["guidance_shift_identity", "guidance_shift_vjp"]
+    names += ["frozen_prefix_gap_unguided", "frozen_prefix_gap_identity", "frozen_prefix_gap_vjp"]
+    pairs = {k: [] for k in names}
     no_prev = []
     gen = torch.Generator(device="cuda").manual_seed(0)
     for k in range(args.frames):
@@ -71,9 +74,18 @@ def main():
         pairs["lerobot_rtc_vs_engine_identity"].append(rms(ref, out["identity"]))
         pairs["lerobot_rtc_vs_engine_vjp"].append(rms(ref, out["vjp"]))
         pairs["engine_identity_vs_vjp"].append(rms(out["identity"], out["vjp"]))
+        # how far guidance moves the chunk, and how well the first `delay` actions (the ones executed while
+        # the new chunk is computed) continue the previous chunk
+        plain_out = plain(images, state, noise).clone().float().cpu()
+        target = prev_raw[args.replan : args.replan + args.delay].float().cpu()
+        pairs["guidance_shift_identity"].append(rms(out["identity"], plain_out))
+        pairs["guidance_shift_vjp"].append(rms(out["vjp"], plain_out))
+        pairs["frozen_prefix_gap_unguided"].append(rms(plain_out[: args.delay], target))
+        pairs["frozen_prefix_gap_identity"].append(rms(out["identity"][: args.delay], target))
+        pairs["frozen_prefix_gap_vjp"].append(rms(out["vjp"][: args.delay], target))
         # with no previous chunk the guided engines must reproduce the plain sampler
         unguided = engines["identity"](images, state, noise).clone().float().cpu()
-        no_prev.append(rms(unguided, plain(images, state, noise).float().cpu()))
+        no_prev.append(rms(unguided, plain_out))
     res = {k: round(sum(v) / len(v), 5) for k, v in pairs.items()}
     res["guided_engine_without_prev_vs_plain"] = round(max(no_prev), 6)
     res.update({"delay": args.delay, "replan": args.replan, "frames": args.frames, "units": "raw joint units, RMS"})
