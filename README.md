@@ -148,7 +148,7 @@ The engine implements both versions in the same CUDA-graph sampler:
 
 ```python
 with torch.enable_grad():
-    v_t = original_denoise_step_partial(x_t)   # computed before x_t requires grad
+    v_t = original_denoise_step_partial(x_t)  # computed before x_t requires grad
     x_t.requires_grad_(True)
     x1_t = x_t - time * v_t
     err = (prev_chunk_left_over - x1_t) * weights
