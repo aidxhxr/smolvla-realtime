@@ -31,8 +31,11 @@ held-out episodes (1, 14, 28, 36, 43).
   late, lerobot's Jacobian-free guidance makes chunk switches 3.5× smoother than naive switching but
   tracks the teleoperator 30% worse. Backpropagated guidance smooths switches less (1.5×) and tracks
   as well as naive switching. Which matters more for task success is a closed-loop question. The
-  companion repo [so101-latency-sim](https://github.com/aidxhxr/so101-latency-sim) measures it in
-  simulation.
+  companion repo [so101-latency-sim](https://github.com/aidxhxr/so101-latency-sim) answers it in a
+  MuJoCo SO-101 pick-and-place task, with chunks requested every 12 ticks:
+  - The Jacobian-free version holds 81–84% success up to 300 ms of delay and 68% at 400 ms.
+  - Naive switching falls to 32% at 400 ms.
+  - The backpropagated version does no better, at 3.4× the inference cost.
 - **The control loop holds 30 Hz.** In a dry run on recorded frames, every engine strategy ran
   223/223 ticks on time, with a worst tick gap of 34 ms. lerobot's inline `select_action` stalls the
   loop for 117 ms every 50 ticks.
