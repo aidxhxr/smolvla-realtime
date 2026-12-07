@@ -32,7 +32,8 @@ def gpu_snapshot() -> dict:
         util, used, total, sm, temp, power = gpu[0]
         snap = {"util_pct": util, "mem_used_mib": used, "mem_total_mib": total}
         snap |= {"sm_mhz": sm, "temp_c": temp, "power_w": power}
-    snap["processes"] = [{"pid": a[0], "name": a[1], "mem_mib": a[2]} for a in apps]
+    # keep the executable and its parent folder, not the full path (home directories are private)
+    snap["processes"] = [{"pid": a[0], "name": "/".join(a[1].split("/")[-3:]), "mem_mib": a[2]} for a in apps]
     return snap
 
 
@@ -41,7 +42,6 @@ def environment() -> dict:
         "python": platform.python_version(),
         "torch": torch.__version__,
         "cuda": torch.version.cuda,
-        "host": platform.node(),
     }
     if torch.cuda.is_available():
         env["gpu"] = torch.cuda.get_device_name(0)
