@@ -285,10 +285,12 @@ The protocol, for the so-101 checkpoint and task:
 
 ```bash
 pip install -e ".[robot]"
-# one block per strategy; 20 trials each, the scene reset between trials
-for s in lerobot sync async rtc rtc-vjp; do
-  smolvla-rt deploy --checkpoint outputs/main/final --strategy $s --trials 20 \
-    --port /dev/ttyACM0 --camera up=0 --camera side=2 --max-relative-target 10
+# 4 rounds x 5 trials per strategy = 20 each, the scene reset between trials
+for round in 1 2 3 4; do
+  for s in lerobot sync async rtc rtc-vjp; do
+    smolvla-rt deploy --checkpoint outputs/main/final --strategy $s --trials 5 \
+      --port /dev/ttyACM0 --camera up=0 --camera side=2 --max-relative-target 10
+  done
 done
 smolvla-rt report --write-readme
 ```
@@ -307,7 +309,8 @@ someone else's arm, cameras and table. On a different setup the absolute success
 about that gap as about the runtime, so the protocol is built for comparisons between strategies:
 
 - the same scene and checkpoint for every strategy;
-- strategies interleaved in blocks, so drift in lighting or calibration hits them all;
+- strategies interleaved in rounds, so drift in lighting, battery or calibration hits them all (each
+  `deploy` call rebuilds the engine, about a minute with compile);
 - the same number of trials for each.
 
 ## How the engine works
