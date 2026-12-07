@@ -17,8 +17,8 @@ from smolvla_rt.deploy import summarize
 STRATEGY_LABELS = {
     "sync": "stop and wait",
     "naive": "async, naive switch",
-    "rtc-id": "async, RTC (Jacobian-free)",
-    "rtc-vjp": "async, RTC (VJP)",
+    "rtc-id": "RTC Jacobian-free",
+    "rtc-vjp": "RTC VJP",
 }
 
 
@@ -118,7 +118,10 @@ def replay_table(results: Path) -> str | None:
     if d is None:
         return None
     rows = []
+    replan = 10 if any(r["replan"] == 10 for r in d["summary"]) else d["summary"][0]["replan"]
     for r in d["summary"]:
+        if r["replan"] != replan:  # the full grid is in results/replay.json
+            continue
         rows.append(
             [
                 r["delay"],
