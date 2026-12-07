@@ -50,7 +50,17 @@ def run_async(
     switches: list[int] = []
     active, start = None, 0
     pending: list[tuple[int, torch.Tensor, int]] = []
+
+    def arrive(t: int) -> None:
+        nonlocal active, start
+        while pending and pending[0][0] <= t:
+            _, chunk, request = pending.pop(0)
+            if active is not None:
+                switches.append(t)
+            active, start = chunk, request
+
     for t in range(length):
+        arrive(t)  # a chunk due now takes over before the next request, which steers toward it
         if t % replan == 0:
             prev = normalize(active[t - start :]) if guided and active is not None else None
             chunk = policy(t, prev, delay)
@@ -59,11 +69,7 @@ def run_async(
             if replan + delay > len(chunk):
                 raise ValueError("replan + delay must not exceed the chunk length")
             pending.append((t + delay, chunk, t))
-        while pending and pending[0][0] <= t:
-            _, chunk, request = pending.pop(0)
-            if active is not None:
-                switches.append(t)
-            active, start = chunk, request
+            arrive(t)  # zero delay
         if active is not None:
             cmds[t] = active[t - start]
     return cmds, switches

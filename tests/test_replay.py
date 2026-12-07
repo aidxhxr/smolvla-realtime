@@ -55,6 +55,17 @@ def test_guided_strategy_passes_the_active_chunks_remainder():
     assert t == 10 and prev[:3] == [10.0, 11.0, 12.0] and len(prev) == T - 10
 
 
+def test_guidance_steers_toward_the_chunk_that_arrives_as_the_request_goes_out():
+    seen = []
+
+    def policy(t, prev, delay):
+        seen.append(None if prev is None else float(prev[0, 0]))
+        return stale_policy(t, prev, delay)
+
+    run_async(policy, 40, 10, 10, True, identity)
+    assert seen == [None, 0.0, 10.0, 20.0]  # the remainder of the chunk requested 10 ticks earlier
+
+
 def test_invalid_schedules_are_rejected():
     with pytest.raises(ValueError):
         run_async(consistent_policy, 30, 2, 4, False, identity)
