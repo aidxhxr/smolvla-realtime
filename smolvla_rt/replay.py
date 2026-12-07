@@ -11,6 +11,10 @@ differ in what the arm does meanwhile and at the switch:
            the identity (what lerobot 0.6.1's RTC computes)
   rtc-vjp  as rtc-id, with the guidance backpropagated through the action expert (the RTC paper)
 
+RTC strategies also take a guidance horizon: the index where the soft mask reaches zero. ``leftover``
+guides over the whole overlap with the previous chunk (the RTC paper's H - s); an integer caps it, and
+10 is lerobot 0.6.1's default ``execution_horizon``.
+
 Every strategy sees the same observation and the same noise at a given request tick, so differences
 come from the strategy alone. Recorded observations do not react to the commands: this measures how
 chunks join up and how closely the command stream follows the teleoperator in open loop, not
@@ -126,6 +130,16 @@ def _mean(rows: list[dict], key: str) -> float:
     return round(sum(vals) / len(vals), 5) if vals else math.nan
 
 
+def _variants(strategies: list[str], horizons: list[int | None]) -> list[tuple[str, int | None]]:
+    return [(s, h) for s in strategies for h in (horizons if s.startswith("rtc") else [None])]
+
+
+def _horizon_name(strategy: str, horizon: int | None) -> str | None:
+    if not strategy.startswith("rtc"):
+        return None
+    return "leftover" if horizon is None else str(horizon)
+
+
 def run(
     checkpoint: str,
     repo_id: str,
@@ -135,7 +149,9 @@ def run(
     strategies: list[str],
     seed: int,
     trace_episode: int,
+    horizons: list[int | None] | None = None,
 ) -> dict:
+    horizons = horizons or [None]
     policy, pre, post = load_policy(checkpoint)
     ds = open_dataset(repo_id, episodes, policy)
     cams = list(policy.config.image_features)
@@ -166,18 +182,19 @@ def run(
 
         for delay in delays:
             for replan in replans:
-                for strategy in strategies:
+                for strategy, horizon in _variants(strategies, horizons):
                     engine = engines[which[strategy]]
                     gen = torch.Generator(device="cuda")
 
-                    def call(t, prev, d, engine=engine, gen=gen, ep=ep):
+                    def call(t, prev, d, engine=engine, gen=gen, ep=ep, horizon=horizon):
                         gen.manual_seed(seed * 1_000_003 + ep * 10_007 + t)
                         noise = torch.randn(1, plain.chunk, plain.max_action_dim, device="cuda", generator=gen)
                         images, state = obs(t)
-                        kwargs = {} if engine.cfg.guidance is None else {"prev": prev, "delay": d}
+                        kwargs = {} if engine.cfg.guidance is None else {"prev": prev, "delay": d, "end": horizon}
                         return engine(images, state, noise, **kwargs).float().cpu().clone()
 
                     row = {"episode": ep, "delay": delay, "replan": replan, "strategy": strategy}
+                    row["horizon"] = _horizon_name(strategy, horizon)
                     if strategy == "sync":
                         out = run_sync(call, length, replan, delay)
                         row |= stream_metrics(out["wall"], out["switches"], scale)
@@ -193,19 +210,19 @@ def run(
                         row["paused_fraction"] = 0.0
                     rows.append(row)
                     if ep == trace_episode:
-                        traces[f"{strategy}|d{delay}|s{replan}"] = cmds.tolist()
+                        traces[f"{strategy}|d{delay}|s{replan}|h{row['horizon']}"] = cmds.tolist()
         traces["teleop"] = target.tolist() if ep == trace_episode else traces.get("teleop")
         print(f"episode {ep} done ({length} ticks)", flush=True)
 
     summary = []
+    keys = ["switch_step", "switch_step_max", "other_step", "rms_jerk", "tracking_rmse", "paused_fraction"]
     for delay in delays:
         for replan in replans:
-            for strategy in strategies:
-                sel = [r for r in rows if (r["delay"], r["replan"], r["strategy"]) == (delay, replan, strategy)]
-                keys = ["switch_step", "switch_step_max", "other_step", "rms_jerk", "tracking_rmse", "paused_fraction"]
-                summary.append(
-                    {"delay": delay, "replan": replan, "strategy": strategy} | {k: _mean(sel, k) for k in keys}
-                )
+            for strategy, horizon in _variants(strategies, horizons):
+                cell = (delay, replan, strategy, _horizon_name(strategy, horizon))
+                sel = [r for r in rows if (r["delay"], r["replan"], r["strategy"], r["horizon"]) == cell]
+                head = {"delay": delay, "replan": replan, "strategy": strategy, "horizon": cell[3]}
+                summary.append(head | {k: _mean(sel, k) for k in keys})
     return {
         "checkpoint": checkpoint,
         "episodes": episodes,
@@ -230,13 +247,20 @@ def build_parser(p: argparse.ArgumentParser | None = None) -> argparse.ArgumentP
     p.add_argument("--strategies", nargs="*", default=STRATEGIES, choices=STRATEGIES)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--trace-episode", type=int, default=HELD_OUT_EPISODES[1])
+    p.add_argument(
+        "--rtc-horizons",
+        nargs="*",
+        default=["leftover", "10"],
+        help="where RTC's soft mask reaches zero: 'leftover' (whole overlap) or an index",
+    )
     p.add_argument("--out", default="results/replay.json")
     return p
 
 
 def main(argv: list[str] | None = None) -> None:
     a = build_parser().parse_args(argv)
-    res = run(a.checkpoint, a.repo_id, a.episodes, a.delays, a.replans, a.strategies, a.seed, a.trace_episode)
+    horizons = [None if h == "leftover" else int(h) for h in a.rtc_horizons]
+    res = run(a.checkpoint, a.repo_id, a.episodes, a.delays, a.replans, a.strategies, a.seed, a.trace_episode, horizons)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res))
     for r in res["summary"]:
