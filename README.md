@@ -302,6 +302,14 @@ Before the arm moves, `deploy` checks that the cameras are named as the checkpoi
 The summary gives each strategy's success rate with a 95% Wilson interval, its time to success and
 its late ticks.
 
+The checkpoint was fine-tuned on the public `svla_so101_pickplace` recordings, which were made on
+someone else's arm, cameras and table. On a different setup the absolute success rate says as much
+about that gap as about the runtime, so the protocol is built for comparisons between strategies:
+
+- the same scene and checkpoint for every strategy;
+- strategies interleaved in blocks, so drift in lighting or calibration hits them all;
+- the same number of trials for each.
+
 ## How the engine works
 
 `smolvla_rt/engine.py` (about 500 lines) loads a lerobot SmolVLA checkpoint and keeps only what
